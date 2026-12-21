@@ -44,4 +44,4 @@ Bawaan **hidup**; matikan lewat ikon ✨ (kanan atas), menu ⌄, atau Profil →
 `SUPABASE_URL` `SUPABASE_ANON_KEY` `TURNSTILE_SITE_KEY` `FIREBASE_CONFIG` `CLOUDINARY_CLOUD_NAME` `CLOUDINARY_API_KEY` `CLOUDINARY_API_SECRET` `ADMIN_CONTACT`(opsional)
 
 ## Struktur
-`index.html` · `css/` · `js/` (app, auth, auth-ui, chat, cloud, tools-*, games) · `api/` (serverless) · `supabase/schema.sql` · `assets/opening.*` · `vercel.json`
+`index.html` · `css/` · `js/` (app, auth, auth-ui, chat, cloud, tools-*, games) · `api/` (serverless) · `supabase/schema.sql` · `vercel.json`
