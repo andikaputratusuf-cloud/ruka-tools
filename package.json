@@ -1,0 +1,8 @@
+{
+  "name": "ruka-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ruka Tools — kumpulan tools web bertema neo brutalism",
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/js/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/ytdl.js": {
+      "maxDuration": 60
+    },
+    "api/amfinder.js": {
+      "maxDuration": 60
+    },
+    "api/removebg.js": {
+      "maxDuration": 60
+    },
+    "api/quillbot.js": {
+      "maxDuration": 60
+    },
+    "api/shazam.js": {
+      "maxDuration": 30
+    }
+  }
+}
