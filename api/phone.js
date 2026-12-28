@@ -9,7 +9,8 @@ export default async function handler(req, res) {
   try {
     const page = await (await tfetch(`https://carisinyal.com/?s=${encodeURIComponent(q)}`, { headers: { 'user-agent': UA } })).text();
     // hasil pencarian: <a class="oxy-post-title" href="...">Judul</a> + meta tipe
-    const items = [...page.matchAll(/<a[^>]*class="[^"]*oxy-post-title[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map(m => ({ url: m[1], title: strip(m[2]) }));
+    const attr = (tag, n) => (new RegExp(`${n}="([^"]*)"`).exec(tag) || [])[1];
+    const items = [...page.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter(m => /oxy-post-title/.test(attr(m[1], 'class') || '') && attr(m[1], 'href')).map(m => ({ url: attr(m[1], 'href'), title: strip(m[2]) }));
     if (!items.length) return fail(res, 404, 'Ponsel tidak ditemukan.');
     const pick = items.find(i => /spesifikasi|harga/i.test(i.title)) || items[0];
     const html = await (await tfetch(pick.url, { headers: { 'user-agent': UA } })).text();
