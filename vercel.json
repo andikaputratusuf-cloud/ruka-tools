@@ -26,6 +26,9 @@
     }
   ],
   "functions": {
+    "api/hub.js": {
+      "maxDuration": 60
+    },
     "api/ytdl.js": {
       "maxDuration": 60
     },
