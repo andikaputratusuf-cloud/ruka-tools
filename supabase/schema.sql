@@ -6,6 +6,7 @@ create table if not exists public.profiles (
   username text not null unique check (username ~ '^[a-z0-9_.]{3,20}$'),
   email text check (email is null or length(email) <= 120),
   avatar_url text check (avatar_url is null or avatar_url ~ '^https://res\.cloudinary\.com/'),
+  is_dev boolean not null default false,
   created_at timestamptz not null default now()
 );
 alter table public.profiles enable row level security;
@@ -46,6 +47,7 @@ create table if not exists public.messages (
   id bigint generated always as identity primary key,
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   username text not null default '',
+  is_dev boolean not null default false,
   text text check (text is null or length(text) <= 500),
   image_url text check (image_url is null or image_url ~ '^https://res\.cloudinary\.com/'),
   created_at timestamptz not null default now(),
@@ -61,7 +63,8 @@ create policy "messages insert own" on public.messages for insert to authenticat
 -- username diisi server (tidak bisa dipalsukan) + batasi 1 pesan / detik per user
 create or replace function public.messages_before_insert() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  select username into new.username from public.profiles where id = auth.uid();
+  select username, is_dev into new.username, new.is_dev from public.profiles where id = auth.uid();
+  if not found then new.username := ''; new.is_dev := false; end if;
   if exists (select 1 from public.messages where user_id = auth.uid() and created_at > now() - interval '1 second') then
     raise exception 'Terlalu cepat, tunggu sebentar';
   end if;
