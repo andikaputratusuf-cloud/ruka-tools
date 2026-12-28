@@ -125,7 +125,7 @@ function mountGithub(el) {
       list.innerHTML = j.items.map(x => `<a class="res" href="${esc(safeUrl(x.html_url))}" target="_blank" rel="noopener"><img src="${esc(x.owner.avatar_url)}" alt="" loading="lazy"><div><b>${esc(x.full_name)}</b><small>★ ${x.stargazers_count.toLocaleString('id-ID')} · ${esc(x.language || '—')}</small><small>${esc(x.description || '')}</small></div></a>`).join('');
     } catch (e) { status(stt, esc(e.message), 'err'); }
   };
-  $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
+  $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
 /* ================= Cari Musik (iTunes) ================= */
@@ -147,7 +147,7 @@ function mountMusic(el) {
       list.innerHTML = j.results.map(x => `<div class="res"><img src="${esc((x.artworkUrl100 || '').replace('100x100', '300x300'))}" alt="" loading="lazy"><div><b>${esc(x.trackName)}</b><small>${esc(x.artistName)} · ${esc(x.collectionName || '')}</small>${x.previewUrl ? `<audio controls preload="none" src="${esc(safeUrl(x.previewUrl))}"></audio>` : ''}<small><a href="https://open.spotify.com/search/${encodeURIComponent(x.trackName + ' ' + x.artistName)}" target="_blank" rel="noopener">Cari di Spotify ↗</a></small></div></div>`).join('');
     } catch (e) { status(stt, 'Gagal mencari: ' + esc(e.message), 'err'); }
   };
-  $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
+  $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
 /* ================= Hapus Background (API) ================= */
@@ -183,7 +183,7 @@ function mountPhone(el) {
       $('#res', el).innerHTML = `<h3 style="margin:18px 0 10px">${esc(d.title)}</h3>${d.image ? `<img class="preview" src="${esc(safeUrl(d.image))}" alt="" style="max-height:220px;margin-bottom:14px">` : ''}<p style="font-size:14px">${esc(d.description)}</p><div class="kv">${rows}</div>`;
     } catch (e) { status(stt, esc(e.message), 'err'); }
   };
-  $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
+  $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
 /* ================= YouTube Downloader (API: YouTubeUltra → cadangan siputzx) ================= */
@@ -261,7 +261,7 @@ function mountShazam(el) {
       });
     } catch (e) { status(stt, esc(e.message), 'err'); }
   };
-  $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
+  $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
 /* ================= TikTok Stalker (API) ================= */
@@ -279,7 +279,7 @@ function mountTikTok(el) {
       <div class="actions"><a class="btn purple" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${icon('link')} Buka Profil</a></div>`;
     } catch (e) { status(stt, esc(e.message), 'err'); }
   };
-  $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
+  $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
 /* ================= QuillBot AI Chat (API) ================= */

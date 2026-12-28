@@ -51,7 +51,7 @@ function guess(el) {
     else { st.className = 'status'; st.textContent = `${v < n ? 'Terlalu kecil ⬆️' : 'Terlalu besar ⬇️'} (tebakan ke-${tries})`; }
     $('#g', el).value = ''; $('#g', el).focus();
   };
-  $('#ok', el).onclick = go; $('#g', el).onkeydown = e => e.key === 'Enter' && go();
+  $('#ok', el).onclick = go; $('#g', el).onkeydown = e => { if (e.key === 'Enter') go(); };
   $('#re', el).onclick = () => { start(); st.className = 'status'; st.textContent = 'Angka baru dipilih.'; };
 }
 

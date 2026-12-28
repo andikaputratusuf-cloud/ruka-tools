@@ -48,7 +48,7 @@ function mountPin(el) {
     } catch (e) { status(stt, esc(e.message), 'err'); } finally { busy(go, false); }
   };
   grid.onclick = e => { const b = e.target.closest('.ptile'); if (b) show(pins[+b.dataset.i]); };
-  $('#go', el).onclick = () => run(false); $('#mb', el).onclick = () => run(true); $('#q', el).onkeydown = e => e.key === 'Enter' && run(false);
+  $('#go', el).onclick = () => run(false); $('#mb', el).onclick = () => run(true); $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(false); };
 }
 
 /* ================= Saham IDX ================= */
@@ -99,7 +99,7 @@ function mountIdx(el) {
       try { const d = await hub('idx_search', { q: v }); status(stt, `${d.items.length} saham ditemukan.`, 'ok'); out.innerHTML = `<div class="res-list">${d.items.map(stockRow).join('')}</div>`; $$('[data-c]', out).forEach(b => b.onclick = () => { $('#q', pane).value = b.dataset.c; stock(b.dataset.c); }); }
       catch (e) { status(stt, esc(e.message), 'err'); }
     };
-    $('#go', pane).onclick = go; $('#q', pane).onkeydown = e => e.key === 'Enter' && go();
+    $('#go', pane).onclick = go; $('#q', pane).onkeydown = e => { if (e.key === 'Enter') go(); };
     $$('[data-q]', pane).forEach(b => b.onclick = () => { $('#q', pane).value = b.dataset.q; stock(b.dataset.q); });
     if (code) stock(code);
   }
@@ -150,7 +150,7 @@ function mountKomik(el) {
   };
   const search = async () => { const q = $('#q', el).value.trim(); if (!q) return; status(stt, loading('Mencari…')); try { const d = await hub('komik_search', { q }); status(stt, `${d.items.length} komik.`, 'ok'); draw(d.items); } catch (e) { status(stt, esc(e.message), 'err'); list.innerHTML = ''; } };
   $('[data-t]', el).append(seg([['popular', 'Populer'], ['latest', 'Terbaru'], ['search', 'Cari']], tab, v => { tab = v; load(); }));
-  $('#go', el).onclick = search; $('#q', el).onkeydown = e => e.key === 'Enter' && search(); load();
+  $('#go', el).onclick = search; $('#q', el).onkeydown = e => { if (e.key === 'Enter') search(); }; load();
 }
 
 /* ================= Novel ================= */
@@ -168,7 +168,7 @@ function mountNovel(el) {
       catch (e) { status(stt, esc(e.message), 'err'); list.innerHTML = ''; }
     };
     $('[data-k]', pane).append(seg([['popular', 'Populer'], ['latest', 'Terbaru'], ['originals', 'Original'], ['search', 'Cari']], kind, v => { kind = v; load(); }));
-    $('#go', pane).onclick = load; $('#q', pane).onkeydown = e => e.key === 'Enter' && load(); load();
+    $('#go', pane).onclick = load; $('#q', pane).onkeydown = e => { if (e.key === 'Enter') load(); }; load();
   }
   function fizzo() {
     pane.innerHTML = `<label class="lbl">Link share Fizzo / Book ID</label><input class="in" id="u" placeholder="https://www.fizzo.org/page/share/?bid=7334240270306753786" value="7334240270306753786">
@@ -183,7 +183,7 @@ function mountNovel(el) {
         <span class="lbl">Bab awal (preview)</span><div class="kv">${d.chapters.map((c, i) => `<div>${i + 1}</div><div>${esc(c)}</div>`).join('')}</div>`;
       } catch (e) { status(stt, esc(e.message), 'err'); }
     };
-    $('#go', pane).onclick = go; $('#u', pane).onkeydown = e => e.key === 'Enter' && go();
+    $('#go', pane).onclick = go; $('#u', pane).onkeydown = e => { if (e.key === 'Enter') go(); };
   }
   function draw() { src === 'sakura' ? sakura() : fizzo(); }
   draw();
@@ -207,7 +207,7 @@ function mountDrama(el) {
       catch (e) { status(stt, esc(e.message), 'err'); list.innerHTML = ''; }
     };
     $('[data-k]', pane).append(seg([['terbaru', 'Terbaru'], ['populer', 'Populer'], ['cari', 'Cari']], kind, v => { kind = v; load(); }));
-    $('#go', pane).onclick = load; $('#q', pane).onkeydown = e => e.key === 'Enter' && load(); load();
+    $('#go', pane).onclick = load; $('#q', pane).onkeydown = e => { if (e.key === 'Enter') load(); }; load();
   }
   function fr() {
     pane.innerHTML = `<label class="lbl">ID drama atau link share FreeReels</label><input class="in" id="u" placeholder="mis. xuyr3DtXPt" value="xuyr3DtXPt" autocapitalize="none">
@@ -233,7 +233,7 @@ function mountDrama(el) {
         if (!d.episodes.some(e => e.stream)) status(stt, 'Tidak ada episode gratis di link share ini.', 'err');
       } catch (e) { status(stt, esc(e.message), 'err'); }
     };
-    $('#go', pane).onclick = go; $('#u', pane).onkeydown = e => e.key === 'Enter' && go();
+    $('#go', pane).onclick = go; $('#u', pane).onkeydown = e => { if (e.key === 'Enter') go(); };
   }
   function draw() { src === 'dc' ? dc() : fr(); }
   draw();
