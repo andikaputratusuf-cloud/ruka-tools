@@ -1,15 +1,16 @@
-import { $, $$, esc, store, toast, sheet, fileToImg, animOn } from './ui.js';
+import { $, $$, esc, store, toast, sheet, fileToImg, animOn, devBadges, api } from './ui.js';
 import { icon } from './icons.js';
 import { canvasTools } from './tools-canvas.js';
 import { miscTools } from './tools-misc.js';
+import { moreTools } from './tools-more.js';
 import { games } from './games.js';
 import { auth, onAuth, signOut, updateProfile } from './auth.js';
 import { openAuth, gateBanner } from './auth-ui.js';
 import { uploadImage } from './cloud.js';
 import { mountChatRoom } from './chat.js';
 
-const TOOLS = [...canvasTools, ...miscTools];
-const CATS = [['semua', 'Semua', 'grid'], ['generator', 'Generator', 'wand'], ['gambar', 'Gambar', 'image'], ['download', 'Download', 'download'], ['info', 'Info', 'info'], ['utilitas', 'Utilitas', 'wrench']];
+const TOOLS = [...canvasTools, ...miscTools, ...moreTools];
+const CATS = [['semua', 'Semua', 'grid'], ['generator', 'Generator', 'wand'], ['gambar', 'Gambar', 'image'], ['download', 'Download', 'download'], ['baca', 'Baca & Tonton', 'book'], ['info', 'Info', 'info'], ['utilitas', 'Utilitas', 'wrench']];
 const root = document.documentElement;
 const cleanups = [];
 const onLeave = fn => cleanups.push(fn);
@@ -128,7 +129,7 @@ function viewHome() {
   <div class="section-tag"><span class="tag">Tools Terbaru</span></div>
   <div class="card car"><h3 style="margin-bottom:14px">Tools Populer</h3><div class="car-track" id="car">${feat.map((t, i) => `<div class="car-slide"><a class="feat" style="background:${colors[i % 5]}" href="#/tool/${t.id}"><div class="fi">${icon(t.icon)}</div><div class="ft"><div><span class="chip">${esc(t.tag || t.cat)}</span><b>${esc(t.name)}</b></div><span>${esc(t.desc)}</span></div></a></div>`).join('')}</div><div class="dots" id="dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}" data-i="${i}"></i>`).join('')}</div></div>
   <div class="section-tag"><span class="tag purple">Tentang</span></div>
-  <div class="card"><div class="who"><div class="avatar">R</div><b>Ruka ${icon('verified', 'verified')}</b></div><div class="quote" id="qt"></div><hr class="dash">
+  <div class="card"><div class="who"><div class="avatar">R</div><b>Ruka ${devBadges(true)}</b></div><div class="quote" id="qt"></div><hr class="dash">
   <div class="grid2"><div class="info-card"><small>${icon('wrench')} Tools</small><span class="v">${TOOLS.length}</span></div><div class="info-card"><small>${icon('gamepad')} Game</small><span class="v">${games.length}</span></div></div></div>
   ${FOOT}</div>`;
   typeInto($('#wl'), 'Selamat Datang\nDi Ruka Tools');
@@ -211,15 +212,34 @@ function viewChat(sub) {
   mountChatRoom(onLeave);
 }
 
+/* ---------- Diagnosa: cek konfigurasi server & situs sumber tools ---------- */
+async function diagnose() {
+  sheet('<h3>Diagnosa</h3><div id="dxbody"><p class="status"><span class="spin"></span> Memeriksa server &amp; situs sumber…</p></div>');
+  const box = $('#dxbody');
+  try {
+    const j = await api('health');
+    const row = (ok, name, note) => `<div class="dx ${ok ? 'ok' : 'bad'}"><b>${ok ? '✅' : '❌'} ${esc(name)}</b><small>${esc(note || '')}</small></div>`;
+    const e = j.env;
+    box.innerHTML = `<p class="count" style="margin:0 0 8px">Pengaturan server</p>
+    ${row(e.supabase, 'Supabase (login & API)', e.supabase ? 'OK' : 'SUPABASE_URL / SUPABASE_ANON_KEY belum ada')}
+    ${row(e.cloudinary, 'Cloudinary (upload)', e.cloudinary ? 'OK' : 'Isi CLOUDINARY_CLOUD_NAME, _API_KEY, _API_SECRET')}
+    ${row(e.turnstile, 'Turnstile (anti-bot)', e.turnstile ? 'OK' : 'TURNSTILE_SITE_KEY belum ada (opsional)')}
+    ${row(e.firebase, 'Firebase / Google', e.firebase ? 'OK' : 'FIREBASE_CONFIG belum ada (opsional)')}
+    <p class="count" style="margin:14px 0 8px">Situs sumber tools (dilihat dari server Vercel)</p>
+    ${j.upstream.map(u => row(u.ok, u.label, u.note + (u.ms ? ` · ${u.ms} ms` : ''))).join('')}
+    <p class="status" style="margin-top:12px">❌ pada situs sumber berarti situs itu sedang down atau memblokir server Vercel — di luar kendali kode ini.</p>`;
+  } catch (err) { box.innerHTML = `<div class="status err">${esc(err.message)}</div>`; }
+}
+
 /* ---------- Profile ---------- */
 function viewProfile() {
   const u = auth.user;
   const av = () => auth.user.avatar ? `<img src="${esc(auth.user.avatar)}" alt="foto profil">` : esc((auth.user.username || 'R')[0].toUpperCase());
   view().innerHTML = `<div class="page"><div class="card"><h2>Profil</h2><button class="gear" id="gear" aria-label="Pengaturan">${icon('gear')}</button>
-  <div class="big-avatar" id="bav">${av()}</div><input type="file" id="pf" accept="image/*" hidden><button class="btn white block" id="up">Upload Foto</button></div>
+  <div class="big-avatar" id="bav">${av()}</div><p class="pname">${esc(u.username)}${devBadges(u.isDev)}</p><input type="file" id="pf" accept="image/*" hidden><button class="btn white block" id="up">Upload Foto</button></div>
   <div class="card"><h2>Informasi Akun</h2><label class="lbl" for="un">Username</label><input class="in" id="un" value="${esc(u.username)}" readonly>
   <label class="lbl" for="em">Email (opsional)</label><input class="in" id="em" type="email" maxlength="120" placeholder="email@kamu.com" value="${esc(u.email)}">
-  <div class="actions"><button class="btn" id="sv">${icon('check')} Simpan</button><button class="btn logout" id="lo">${icon('logout')} Keluar</button></div>
+  <div class="actions"><button class="btn" id="sv">${icon('check')} Simpan</button><button class="btn logout" id="lo">${icon('logout')} Keluar</button><button class="btn cyan" id="dx">${icon('wrench')} Diagnosa</button></div>
   <p class="status" style="margin-top:16px">Masuk dengan: ${esc(u.provider === 'google' ? 'Google' : 'Username')} · Foto disimpan di Cloudinary.</p></div>${FOOT}</div>`;
   $('#up').onclick = () => $('#pf').click();
   $('#pf').onchange = async e => {
@@ -239,6 +259,7 @@ function viewProfile() {
     try { await updateProfile({ email: em || null }); toast('Profil disimpan'); } catch (x) { toast(x.message); }
   };
   $('#lo').onclick = async () => { await signOut(); toast('Kamu sudah keluar'); };
+  $('#dx').onclick = diagnose;
   $('#gear').onclick = () => sheet(`<h3>Pengaturan</h3>${settingsHTML()}<p class="status">Animasi aktif secara bawaan. Matikan jika perangkat terasa berat.</p>`, r => bindSettings(r));
 }
 

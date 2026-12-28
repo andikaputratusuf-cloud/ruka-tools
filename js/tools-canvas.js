@@ -49,7 +49,7 @@ const THEMES = { hijau: { bg: '#8ace00', fg: '#000' }, putih: { bg: '#fff', fg: 
 
 function drawBrat(canvas, text, theme, blur, align, size = 800) {
   const ctx = canvas.getContext('2d');
-  canvas.width = canvas.height = size;
+  if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size; // jangan reset kanvas tiap frame (merusak rekaman video)
   const t = THEMES[theme] || THEMES.hijau;
   ctx.fillStyle = t.bg; ctx.fillRect(0, 0, size, size);
   const pad = size * .05;

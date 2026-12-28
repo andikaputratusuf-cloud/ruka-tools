@@ -96,17 +96,23 @@ export async function api(path, { method = 'GET', body, query } = {}) {
   const qs = query ? '?' + new URLSearchParams(query) : '';
   const headers = {}; if (body) headers['content-type'] = 'application/json';
   const tok = await getToken(); if (tok) headers.authorization = 'Bearer ' + tok;
-  let res;
+  let res; const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 75000);
   try {
-    res = await fetch('/api/' + path + qs, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  } catch { throw new Error('Tidak bisa menghubungi server. Fitur ini butuh dideploy di Vercel (folder /api).'); }
+    res = await fetch('/api/' + path + qs, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ac.signal });
+  } catch (e) { throw new Error(e.name === 'AbortError' ? 'Server terlalu lama merespons (timeout). Coba lagi.' : 'Tidak bisa menghubungi server. Cek koneksi, atau fitur ini butuh dideploy di Vercel (folder /api).'); }
+  finally { clearTimeout(tm); }
   const ct = res.headers.get('content-type') || '';
-  const data = ct.includes('json') ? await res.json() : null;
+  const data = ct.includes('json') ? await res.json().catch(() => null) : null;
   if (!res.ok || (data && data.ok === false)) {
     if (res.status === 401) throw new Error(data?.error || 'Sesi habis, silakan login ulang.');
-    if (res.status === 404 && !data) throw new Error('Endpoint API tidak ditemukan. Fitur ini hanya jalan setelah dideploy di Vercel.');
+    if (res.status === 404 && !data) throw new Error('Endpoint API tidak ditemukan. Pastikan folder api/ (termasuk hub.js) sudah diunggah & dideploy di Vercel.');
+    if (!data && (res.status === 504 || res.status === 502)) throw new Error('Server sumber terlalu lama / tidak merespons. Coba lagi sebentar.');
+    if (!data && res.status >= 500) throw new Error('Fungsi server error (' + res.status + '). Cek Logs di Vercel atau pakai Profile → Diagnosa.');
     throw new Error(data?.error || `Server error ${res.status}`);
   }
   if (!data) throw new Error('Respons server tidak valid. Pastikan sudah dideploy di Vercel.');
   return data;
 }
+
+/** Lencana developer: centang ungu berkilau + tag DEV */
+export const devBadges = on => on ? `<span class="devchk" title="Developer" aria-label="Developer terverifikasi">${icon('verified')}</span><span class="devtag">DEV</span>` : '';

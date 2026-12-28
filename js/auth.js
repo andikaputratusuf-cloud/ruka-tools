@@ -32,13 +32,18 @@ function mapUser(u, profile) {
     email: profile?.email || (u.email?.endsWith('.invalid') ? '' : u.email) || '',
     avatar: profile?.avatar_url || meta.avatar_url || meta.picture || '',
     provider: u.app_metadata?.provider || 'email',
+    isDev: !!profile?.is_dev,
   };
 }
 
 async function applySession(session) {
   if (!session) { auth.user = null; emit(); return; }
   let profile = null;
-  try { const { data } = await auth.client.from('profiles').select('username,email,avatar_url').eq('id', session.user.id).maybeSingle(); profile = data; } catch { /* profil opsional */ }
+  try {
+    let r = await auth.client.from('profiles').select('username,email,avatar_url,is_dev').eq('id', session.user.id).maybeSingle();
+    if (r.error) r = await auth.client.from('profiles').select('username,email,avatar_url').eq('id', session.user.id).maybeSingle(); // kolom is_dev belum dibuat
+    profile = r.data;
+  } catch { /* profil opsional */ }
   auth.user = mapUser(session.user, profile);
   emit();
 }

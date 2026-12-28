@@ -186,38 +186,57 @@ function mountPhone(el) {
   $('#go', el).onclick = run; $('#q', el).onkeydown = e => e.key === 'Enter' && run();
 }
 
-/* ================= YouTube Downloader (API) ================= */
+/* ================= YouTube Downloader (API: YouTubeUltra → cadangan siputzx) ================= */
 function mountYtdl(el) {
-  let type = 'audio';
+  let type = 'audio', ql = '720';
   el.innerHTML = `<label class="lbl">Link YouTube</label><input class="in" id="u" type="url" placeholder="https://youtu.be/...">
-  <span class="lbl">Format</span><div data-t></div><div class="actions"><button class="btn" id="go">${icon('download')} Proses</button></div><div class="status" hidden></div><div id="res"></div>
-  <p class="status" style="margin-top:18px">Gunakan hanya untuk konten milikmu atau yang boleh diunduh. Proses bisa memakan waktu hingga ±1 menit.</p>`;
-  $('[data-t]', el).append(seg([['audio', 'MP3 / Audio'], ['merge', 'Video MP4']], type, v => type = v));
+  <span class="lbl">Format</span><div data-t></div><div id="qw" hidden><span class="lbl">Kualitas video</span><div data-q></div></div>
+  <div class="actions"><button class="btn" id="go">${icon('download')} Proses</button></div><div class="status" hidden></div><div id="res"></div>
+  <p class="status" style="margin-top:18px">Gunakan hanya untuk konten milikmu atau yang boleh diunduh. Proses bisa memakan waktu hingga ±1 menit. Jika server utama gagal, otomatis dicoba server cadangan.</p>`;
+  $('[data-t]', el).append(seg([['audio', 'MP3 / Audio'], ['merge', 'Video MP4']], type, v => { type = v; $('#qw', el).hidden = v === 'audio'; }));
+  $('[data-q]', el).append(seg([['360', '360p'], ['480', '480p'], ['720', '720p'], ['1080', '1080p']], ql, v => ql = v));
   const stt = $('.status', el);
   $('#go', el).onclick = async () => {
-    const url = $('#u', el).value.trim(); if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(url)) return status(stt, 'Masukkan link YouTube yang valid.', 'err');
-    status(stt, '<span class="spin"></span> Memproses, mohon tunggu...'); $('#res', el).innerHTML = '';
+    const url = $('#u', el).value.trim(); if (!/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) return status(stt, 'Masukkan link YouTube yang valid.', 'err');
+    const btn = $('#go', el); btn.disabled = true; status(stt, '<span class="spin"></span> Memproses, mohon tunggu...'); $('#res', el).innerHTML = '';
+    const done = (href, title, note) => { status(stt, 'Siap diunduh.', 'ok'); $('#res', el).innerHTML = `${title ? `<p style="margin:14px 0 0;font-weight:700">${esc(title)}</p>` : ''}${note ? `<small class="status">${esc(note)}</small>` : ''}<div class="actions"><a class="btn purple" href="${esc(safeUrl(href))}" target="_blank" rel="noopener">${icon('download')} Unduh ${type === 'audio' ? 'Audio' : 'Video'}</a></div>`; };
     try {
-      const j = await api('ytdl', { method: 'POST', body: { url, type } });
-      status(stt, 'Siap diunduh.', 'ok'); $('#res', el).innerHTML = `<div class="actions"><a class="btn purple" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">${icon('download')} Unduh ${type === 'audio' ? 'Audio' : 'Video'}</a></div>`;
-    } catch (e) { status(stt, esc(e.message), 'err'); }
+      let err1 = '';
+      try {
+        const d = (await api('hub', { query: { a: 'yt_dl', url, format: type === 'audio' ? 'mp3' : 'mp4', quality: type === 'audio' ? 'best' : ql } })).data;
+        return done(d.url, d.title, [d.channel, d.quality && d.quality + (/^\d+$/.test(d.quality) ? 'p' : ''), d.ext && d.ext.toUpperCase()].filter(Boolean).join(' · '));
+      } catch (e) { err1 = e.message; }
+      try { const j = await api('ytdl', { method: 'POST', body: { url, type } }); return done(j.url, '', 'Server cadangan'); }
+      catch (e2) { status(stt, esc(`Server utama: ${err1} — Cadangan: ${e2.message}`), 'err'); }
+    } finally { btn.disabled = false; }
   };
 }
 
-/* ================= Cari Link AM (API) ================= */
+/* ================= Cari Link AM (Preset Finder TikTok → cadangan amfinder) ================= */
 function mountAM(el) {
   el.innerHTML = `<label class="lbl">Link video TikTok / kata kunci</label><input class="in" id="u" placeholder="https://vt.tiktok.com/... atau kata kunci">
-  <div class="actions"><button class="btn" id="go">${icon('search')} Cari Link AM</button></div><div class="status" hidden></div><div id="res"></div>`;
+  <div class="actions"><button class="btn" id="go">${icon('search')} Cari Link AM</button></div><div class="status" hidden></div><div id="res"></div>
+  <p class="status" style="margin-top:14px">Link video: memindai deskripsi, bio, komentar &amp; balasan untuk link preset (±30–60 detik). Kata kunci: memakai server pencari.</p>`;
   const stt = $('.status', el);
+  const raw = j => { $('#res', el).innerHTML = `<pre class="code">${esc(JSON.stringify(j, null, 2))}</pre><div class="actions"><button class="btn purple" id="cp">${icon('copy')} Salin JSON</button></div>`; $('#cp', el).onclick = () => copyText(JSON.stringify(j, null, 2)); };
+  const badge = t => t === '5mb' ? 'AM 5MB' : t === 'xml' ? 'XML' : 'LINK';
   $('#go', el).onclick = async () => {
     const v = $('#u', el).value.trim(); if (!v) return toast('Isi link atau kata kunci dulu');
-    status(stt, '<span class="spin"></span> Mencari (bisa sampai 1–2 menit)...'); $('#res', el).innerHTML = '';
+    const btn = $('#go', el); btn.disabled = true; status(stt, '<span class="spin"></span> Mencari (bisa sampai 1–2 menit)...'); $('#res', el).innerHTML = '';
     try {
-      const isUrl = /^https?:\/\//i.test(v);
-      const j = await api('amfinder', { query: isUrl ? { url: v } : { q: v } });
-      status(stt, 'Selesai.', 'ok'); $('#res', el).innerHTML = `<pre class="code">${esc(JSON.stringify(j.result, null, 2))}</pre><div class="actions"><button class="btn purple" id="cp">${icon('copy')} Salin JSON</button></div>`;
-      $('#cp', el).onclick = () => copyText(JSON.stringify(j.result, null, 2));
-    } catch (e) { status(stt, esc(e.message), 'err'); }
+      if (/^https?:\/\//i.test(v)) {
+        try {
+          const d = (await api('hub', { query: { a: 'preset', url: v } })).data;
+          status(stt, d.presets.length ? `${d.presets.length} link ditemukan (${d.scanned.comments} komentar, ${d.scanned.replies} balasan dipindai, ${(d.ms / 1000).toFixed(0)} dtk).` : `Tidak ada link preset (${d.scanned.comments} komentar dipindai).`, d.presets.length ? 'ok' : 'err');
+          $('#res', el).innerHTML = `<p style="margin:14px 0 0;font-weight:700">@${esc(d.author.id)} — ${esc((d.video.desc || '').slice(0, 90))}</p><div class="res-list">${d.presets.map(p => `<a class="res" href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener"><div><b>${esc(p.title)}</b><small>[${badge(p.type)}] ${esc(p.source)}${p.by ? ' · ' + esc(p.by) : ''}${p.byAuthor ? ' · pembuat' : ''}${p.pinned ? ' · disematkan' : ''}</small><small>${esc(p.url)}</small></div></a>`).join('')}</div>`;
+          return;
+        } catch (e1) {
+          status(stt, '<span class="spin"></span> Server utama gagal (' + esc(e1.message) + '). Mencoba server cadangan...');
+        }
+      }
+      const j = await api('amfinder', { query: /^https?:\/\//i.test(v) ? { url: v } : { q: v } });
+      status(stt, 'Selesai (server cadangan).', 'ok'); raw(j.result);
+    } catch (e) { status(stt, esc(e.message), 'err'); } finally { btn.disabled = false; }
   };
 }
 

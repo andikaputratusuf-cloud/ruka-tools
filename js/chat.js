@@ -1,5 +1,5 @@
 // Global chat realtime (Supabase Realtime + Postgres). Gambar lewat Cloudinary.
-import { $, esc, toast, fileToImg, canvasBlob } from './ui.js';
+import { $, esc, toast, fileToImg, canvasBlob, devBadges } from './ui.js';
 import { icon } from './icons.js';
 import { auth } from './auth.js';
 import { uploadImage } from './cloud.js';
@@ -16,12 +16,13 @@ export function mountChatRoom(onLeave) {
   document.body.append(scr);
   const box = $('#msgs', scr); let list = []; const seen = new Set();
   const draw = () => {
-    box.innerHTML = list.length ? list.map(m => `<div class="msg ${m.user_id === me.id ? 'me' : ''}"><small>${esc(m.username || '?')} · ${new Date(m.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small>${esc(m.text || '')}${okImg(m.image_url) ? `<img src="${esc(okImg(m.image_url))}" alt="gambar" loading="lazy">` : ''}</div>`).join('') : '<p class="chat-empty">Belum ada pesan. Mulai obrolan! 👋</p>';
+    box.innerHTML = list.length ? list.map(m => `<div class="msg ${m.user_id === me.id ? 'me' : ''}"><small>${esc(m.username || '?')}${devBadges(m.is_dev)} · ${new Date(m.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</small>${esc(m.text || '')}${okImg(m.image_url) ? `<img src="${esc(okImg(m.image_url))}" alt="gambar" loading="lazy">` : ''}</div>`).join('') : '<p class="chat-empty">Belum ada pesan. Mulai obrolan! 👋</p>';
     box.scrollTop = box.scrollHeight;
   };
   const add = m => { if (seen.has(m.id)) return; seen.add(m.id); list.push(m); list = list.slice(-100); };
   box.innerHTML = '<p class="chat-empty">Memuat pesan…</p>';
-  sb.from('messages').select('id,user_id,username,text,image_url,created_at').order('created_at', { ascending: false }).limit(60).then(({ data, error }) => {
+  const load = async () => { const q = c => sb.from('messages').select(c).order('created_at', { ascending: false }).limit(60); let r = await q('id,user_id,username,is_dev,text,image_url,created_at'); if (r.error) r = await q('id,user_id,username,text,image_url,created_at'); return r; };
+  load().then(({ data, error }) => {
     if (error) { box.innerHTML = `<p class="chat-empty">Gagal memuat chat. Pastikan skema Supabase sudah dijalankan.<br>${esc(error.message)}</p>`; return; }
     (data || []).reverse().forEach(add); draw();
   });
