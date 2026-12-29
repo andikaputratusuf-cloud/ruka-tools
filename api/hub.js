@@ -413,6 +413,73 @@ async function preset(q) {
   return { video: { id: item.id, url, desc: item.desc || '', cover: item.video?.cover || item.video?.originCover || '' }, author: { id: uid, name: au.nickname || uid }, presets, scanned: { comments: cm.list.length, replies: replies.length }, ms: Date.now() - t0 };
 }
 
+
+/* ============================ ANIME (Oploverz — katalog, tautan ke situs resmi) ============================ */
+const OP = 'https://oploverz.xin'; const opCache = new Map();
+function opResolve(data) {
+  const seen = new Map();
+  const rs = i => {
+    if (typeof i !== 'number') return i; if (seen.has(i)) return seen.get(i);
+    const v = data[i];
+    if (Array.isArray(v)) { const o = []; seen.set(i, o); for (const x of v) o.push(rs(x)); return o; }
+    if (v && typeof v === 'object') { const o = {}; seen.set(i, o); for (const [k, x] of Object.entries(v)) o[k] = rs(x); return o; }
+    return v;
+  };
+  return rs(0);
+}
+async function opData(path) {
+  const c = opCache.get(path); if (c && Date.now() - c.t < 300000) return c.d;
+  const r = await getText(`${OP}${path}/__data.json`, { headers: { referer: OP + '/', accept: 'application/json' }, name: 'Oploverz' });
+  if (r.status === 403) throw E('Oploverz memblokir server (HTTP 403).');
+  if (r.status !== 200) throw E(`Oploverz membalas HTTP ${r.status}.`, r.status === 404 ? 404 : 502);
+  let j; try { j = JSON.parse(r.text); } catch { throw E('Format data Oploverz berubah.'); }
+  const nodes = (j.nodes || []).filter(n => n.type === 'data' && n.data?.[0] && !('settings' in n.data[0]));
+  if (!nodes.length) throw E('Data Oploverz tidak ditemukan.');
+  const d = opResolve(nodes[nodes.length - 1].data); opCache.set(path, { t: Date.now(), d }); if (opCache.size > 20) opCache.clear();
+  return d;
+}
+const opList = a => (Array.isArray(a) ? a : a?.data || []);
+async function animeLatest() {
+  const d = await opData('');
+  const items = opList(d.latestEpisodes).map(e => ({ title: e.series?.title || e.title, slug: e.series?.slug, image: e.series?.poster || '', sub: 'Episode ' + e.episodeNumber, url: `${OP}/series/${e.series?.slug}/episode/${e.episodeNumber}` })).filter(x => x.slug && x.title);
+  if (!items.length) throw E('Daftar kosong.', 404); return { items };
+}
+async function animeSearch(q) {
+  const k = S(q.q, 80).toLowerCase(); if (!k) throw E('Isi kata kunci.', 400);
+  const d = await opData('/series');
+  const items = opList(d.allSeries).filter(x => x.title?.toLowerCase().includes(k) || x.slug?.includes(k.replace(/\s+/g, '-'))).slice(0, 40).map(x => ({ title: x.title, slug: x.slug, image: x.poster || '', sub: [x.type?.name || x.type, x.status].filter(Boolean).join(' · '), url: `${OP}/series/${x.slug}` }));
+  if (!items.length) throw E(`"${S(q.q, 80)}" tidak ditemukan.`, 404); return { items };
+}
+async function animeSeries(q) {
+  const slug = S(q.slug, 120); if (!/^[a-z0-9][a-z0-9-]*$/i.test(slug)) throw E('Slug tidak valid.', 400);
+  const d = await opData('/series/' + slug); const s = d.series; if (!s?.title) throw E('Anime tidak ditemukan.', 404);
+  const eps = (d.episodes || []).map(e => ({ n: Number(e.episodeNumber), title: e.title || '', url: `${OP}/series/${slug}/episode/${e.episodeNumber}` })).sort((a, b) => a.n - b.n);
+  return { title: s.title, japanese: s.japaneseTitle || '', image: s.poster || '', status: s.status || '', type: s.type?.name || s.type || '', studio: s.studio?.name || s.studio || '', genres: (s.genres || []).map(g => g.name || g), description: String(s.description || '').replace(/^Nonton .*? Sub Indo\s*/i, '').trim(), url: `${OP}/series/${slug}`, episodes: eps };
+}
+
+/* ============================ JAY TOOLS (api-cloud.my.id) ============================ */
+const JAY = 'https://api-cloud.my.id', NEXA = 'https://api.nexadev.my.id';
+async function jayCall(base, path, params) {
+  const qs = new URLSearchParams(params); if (process.env.JAY_API_KEY && base === JAY) qs.set('apikey', process.env.JAY_API_KEY);
+  let r; try { r = await tfetch(`${base}${path}?${qs}`, { headers: { 'user-agent': UA, accept: '*/*' } }, 40000); } catch (e) { throw E(e.name === 'AbortError' ? 'Server tidak merespons (timeout).' : 'Server sumber tidak bisa dihubungi.'); }
+  const type = (r.headers.get('content-type') || '').split(';')[0];
+  if (/json|text/.test(type)) {
+    const t = await r.text(); let b = {}; try { b = JSON.parse(t); } catch { /* bukan json */ }
+    if (!r.ok || b.status === false || b.success === false) throw E(`${b.message || b.error || 'Permintaan gagal'} (HTTP ${r.status})`, r.status === 429 ? 429 : 502);
+    return b.result !== undefined ? b.result : b.data !== undefined ? b.data : b;
+  }
+  if (!r.ok) throw E(`Server membalas HTTP ${r.status}.`);
+  const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 3.2e6) throw E('Hasil terlalu besar untuk ditampilkan.');
+  return { dataUrl: `data:${type || 'image/jpeg'};base64,${buf.toString('base64')}` };
+}
+const jayTempNew = () => jayCall(JAY, '/temporaryemail/tempmail', { action: 'new' });
+const jayTempInbox = q => { const e = S(q.email, 120); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw E('Email tidak valid.', 400); return jayCall(JAY, '/temporaryemail/tempmail', { action: 'inbox', email: e }); };
+const jayRoblox = q => { const u = S(q.u, 40).replace(/^@/, ''); if (!/^[\w.]{3,20}$/.test(u)) throw E('Username Roblox tidak valid.', 400); return jayCall(NEXA, '/api/roblox', { username: u }); };
+const jayMl = q => { const id = S(q.id, 20), server = S(q.server, 10); if (!/^\d{5,14}$/.test(id) || !/^\d{3,8}$/.test(server)) throw E('Isi User ID dan Server ID (angka).', 400); return jayCall(JAY, '/stalk/mlstalk', { id, server }); };
+const jayFf = q => { const uid = S(q.uid, 20); if (!/^\d{5,14}$/.test(uid)) throw E('UID Free Fire harus angka.', 400); return jayCall(JAY, '/stalk/freefire', { uid }); };
+const jayTtdl = q => { const u = S(q.url, 400); if (!/^https?:\/\/([a-z0-9-]+\.)*tiktok\.com\//i.test(u)) throw E('Isi link TikTok yang valid.', 400); return jayCall(JAY, '/downloader/tiktok', { url: u }); };
+const jayHd = q => { const u = S(q.url, 500); if (!/^https:\/\/res\.cloudinary\.com\//i.test(u) && !/^https:\/\//i.test(u)) throw E('Link gambar harus https.', 400); return jayCall(JAY, '/tools/hd2', { url: u }); };
+
 /* ============================ DISPATCH ============================ */
 const A = {
   pin_search: pinSearch, pin_detail: pinDetail, yt_info: ytInfo, yt_dl: ytDownload,
@@ -420,6 +487,8 @@ const A = {
   komik_home: komikHome, komik_search: komikSearch, komik_detail: komikDetail,
   novel_fizzo: novelFizzo, novel_konmik: novelKonmik, drama_dc: dramaDc, drama_fr: dramaFr,
   creen: creenInspire, preset,
+  anime_latest: animeLatest, anime_search: animeSearch, anime_series: animeSeries,
+  jay_tempnew: jayTempNew, jay_tempinbox: jayTempInbox, jay_roblox: jayRoblox, jay_ml: jayMl, jay_ff: jayFf, jay_ttdl: jayTtdl, jay_hd: jayHd,
 };
 
 export default async function handler(req, res) {

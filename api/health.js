@@ -16,6 +16,8 @@ const UP = [
   ['dracinema', 'Dracinema', 'https://www.dracinema.com/rss.xml'],
   ['ytultra', 'YouTubeUltra', 'https://youtubeultra.com/api/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ'],
   ['creen', 'Creen AI', 'https://www.creen.ai/'],
+  ['oploverz', 'Oploverz', 'https://oploverz.xin/'],
+  ['jay', 'Jay API', 'https://api-cloud.my.id/'],
   ['spotify', 'Info Spotify', 'https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F4cOdK2wGLETKBW3PvgPWqT'],
 ];
 
