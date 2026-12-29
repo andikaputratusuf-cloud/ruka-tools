@@ -292,6 +292,134 @@ function mountAudioCek(el) {
   } }));
 }
 
+
+/* ================= penampil data generik (hasil API dengan skema fleksibel) ================= */
+const isImg = v => /^https?:\/\/\S+\.(?:jpe?g|png|webp|gif)(?:\?\S*)?$/i.test(v) || /^data:image\//.test(v);
+const isMedia = v => /^https?:\/\/\S+\.(?:mp4|mp3|m4a|webm)(?:\?\S*)?$/i.test(v);
+function mediaLinks(o, out = [], key = '') {
+  if (typeof o === 'string') { if (/^https?:\/\//i.test(o) && (isMedia(o) || /video|audio|music|nowm|hd|download|play/i.test(key))) out.push([key || 'file', o]); }
+  else if (Array.isArray(o)) o.slice(0, 20).forEach((x, i) => mediaLinks(x, out, key || String(i)));
+  else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) mediaLinks(v, out, k);
+  return out;
+}
+function tree(o, depth = 0) {
+  if (o == null || o === '') return '<span style="opacity:.5">—</span>';
+  if (typeof o === 'string') { if (isImg(o)) return `<img src="${esc(o.startsWith('data:') ? o : safeUrl(o))}" alt="" loading="lazy" referrerpolicy="no-referrer" style="max-width:140px;max-height:140px;border:2px solid var(--ink);border-radius:10px;display:block">`; const u = safeUrl(o); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(o.length > 70 ? o.slice(0, 70) + '…' : o)}</a>` : esc(o); }
+  if (typeof o !== 'object') return esc(String(o));
+  if (depth > 3) return esc(JSON.stringify(o).slice(0, 120));
+  const rows = Array.isArray(o) ? o.slice(0, 25).map((v, i) => [i + 1, v]) : Object.entries(o).slice(0, 60);
+  if (!rows.length) return '<span style="opacity:.5">kosong</span>';
+  return `<div class="kv" style="${depth ? 'box-shadow:none' : ''}">${rows.map(([k, v]) => `<div>${esc(k)}</div><div>${tree(v, depth + 1)}</div>`).join('')}</div>`;
+}
+const showResult = (box, data) => {
+  const links = mediaLinks(data); const seen = new Set();
+  const btns = links.filter(([, u]) => !seen.has(u) && seen.add(u)).slice(0, 6).map(([k, u]) => `<a class="btn purple" href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${icon('download')} ${esc(String(k).slice(0, 14))}</a>`).join('');
+  box.innerHTML = `${btns ? `<div class="actions">${btns}</div>` : ''}<div style="margin-top:16px">${tree(data)}</div>`;
+};
+
+/* ================= Katalog Anime (Oploverz) ================= */
+function mountAnime(el) {
+  let tab = 'latest', cache = {}, items = [];
+  el.innerHTML = `<div data-t></div><div id="sq" hidden style="margin-top:14px"><input class="in" id="q" placeholder="Cari judul anime…"><div class="actions"><button class="btn" id="go">${icon('search')} Cari</button></div></div><div class="status" hidden></div><div id="list"></div>
+  <p class="status" style="margin-top:14px">Katalog dari Oploverz. Menonton & mengunduh dilakukan langsung di situs sumbernya.</p>`;
+  const stt = $('.status', el), list = $('#list', el);
+  const draw = arr => { items = arr; list.innerHTML = tiles(arr); };
+  const detail = async x => {
+    const close = sheet(`<p class="status">${loading('Memuat detail…')}</p>`);
+    try {
+      const d = await hub('anime_series', { slug: x.slug }); const r = $('#sheet-root');
+      r.querySelector('.sheet').innerHTML = `<button class="ibtn sq pink x" aria-label="Tutup">${icon('x')}</button><div style="display:flex;gap:12px"><img src="${esc(safeUrl(d.image))}" alt="" referrerpolicy="no-referrer" style="width:96px;height:132px;object-fit:cover;border:var(--bw) solid var(--ink);border-radius:12px"><div style="min-width:0"><h2 style="margin:0 0 6px;font-size:19px">${esc(d.title)}</h2><small style="color:var(--muted);font:11px var(--mono);display:block">${esc([d.type, d.status, d.studio].filter(Boolean).join(' · '))}<br>${esc(d.genres.slice(0, 5).join(', '))}</small></div></div>
+      <p style="font-size:13px;margin:12px 0">${esc(d.description.slice(0, 450))}</p><div class="actions"><a class="btn" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${icon('link')} Buka di Oploverz</a></div>
+      <span class="lbl">${d.episodes.length} episode</span><div class="chips" style="flex-wrap:wrap;gap:8px;max-height:260px;overflow:auto">${d.episodes.map(e => `<a class="chipb" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${e.n}</a>`).join('')}</div>`;
+      $('.x', r).onclick = close;
+    } catch (e) { $('#sheet-root .sheet').insertAdjacentHTML('beforeend', `<p class="status err">${esc(e.message)}</p>`); }
+  };
+  list.onclick = e => { const b = e.target.closest('.tile'); if (b) detail(items[+b.dataset.i]); };
+  const load = async () => {
+    $('#sq', el).hidden = tab !== 'search'; if (tab === 'search') { list.innerHTML = ''; status(stt, ''); return; }
+    status(stt, loading()); try { cache.latest ||= (await hub('anime_latest')).items; status(stt, ''); draw(cache.latest); } catch (e) { status(stt, esc(e.message), 'err'); list.innerHTML = ''; }
+  };
+  const search = async () => { const q = $('#q', el).value.trim(); if (!q) return; status(stt, loading('Mencari…')); try { const d = await hub('anime_search', { q }); status(stt, `${d.items.length} anime.`, 'ok'); draw(d.items); } catch (e) { status(stt, esc(e.message), 'err'); list.innerHTML = ''; } };
+  $('[data-t]', el).append(seg([['latest', 'Episode Terbaru'], ['search', 'Cari']], tab, v => { tab = v; load(); }));
+  $('#go', el).onclick = search; $('#q', el).onkeydown = e => { if (e.key === 'Enter') search(); }; load();
+}
+
+/* ================= Email Sementara ================= */
+function mountTempMail(el) {
+  let email = store_get('tm', ''), timer = null;
+  el.innerHTML = `<div class="actions" style="margin-top:0"><button class="btn" id="nw">${icon('plus')} Buat Email Baru</button></div><div class="status" hidden></div><div id="box"></div>
+  <p class="status" style="margin-top:14px">Dipakai untuk mendaftar layanan tanpa membuka email asli. Jangan dipakai untuk akun penting — siapa pun yang tahu alamatnya bisa membaca kotak masuknya.</p>`;
+  const stt = $('.status', el), box = $('#box', el);
+  const inbox = async manual => {
+    const L = $('#ib', box); if (!L) return; if (manual) L.innerHTML = `<p class="status">${loading('Memeriksa kotak masuk…')}</p>`;
+    try { const d = await hub('jay_tempinbox', { email }); const arr = Array.isArray(d) ? d : d.inbox || d.messages || d.emails || []; L.innerHTML = arr.length ? tree(arr) : '<p class="status">Belum ada email masuk. Diperiksa otomatis tiap 12 detik.</p>'; }
+    catch (e) { L.innerHTML = `<p class="status err">${esc(e.message)}</p>`; }
+  };
+  const draw = () => {
+    clearInterval(timer); if (!email) { box.innerHTML = ''; return; }
+    box.innerHTML = `<label class="lbl">Alamat email kamu</label><div style="display:flex;gap:10px"><input class="in" readonly value="${esc(email)}" id="em"><button class="btn purple" id="cp" type="button">${icon('copy')}</button></div>
+    <div class="actions"><button class="btn cyan" id="rf">${icon('refresh')} Periksa Inbox</button></div><span class="lbl">Kotak masuk</span><div id="ib"></div>`;
+    $('#cp', box).onclick = () => copyText(email); $('#rf', box).onclick = () => inbox(true); inbox(true);
+    timer = setInterval(() => { if (!document.body.contains(box)) return clearInterval(timer); inbox(false); }, 12000);
+  };
+  $('#nw', el).onclick = async () => {
+    const b = $('#nw', el); b.disabled = true; status(stt, loading('Membuat email…'));
+    try { const d = await hub('jay_tempnew'); const e = typeof d === 'string' ? d : d.email || d.address || d.mail || ''; if (!e) throw new Error('Server tidak mengembalikan alamat email.'); email = e; store_set('tm', e); status(stt, ''); draw(); }
+    catch (e) { status(stt, esc(e.message), 'err'); } finally { b.disabled = false; }
+  };
+  draw();
+}
+const store_get = (k, d) => { try { const v = localStorage.getItem('ruka:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const store_set = (k, v) => { try { localStorage.setItem('ruka:' + k, JSON.stringify(v)); } catch { /* abaikan */ } };
+
+/* ================= Cek Akun Game ================= */
+function mountGame(el) {
+  let g = 'ml';
+  const F = { ml: `<label class="lbl">User ID</label><input class="in" id="a" inputmode="numeric" placeholder="mis. 1114917746"><label class="lbl">Server ID</label><input class="in" id="b" inputmode="numeric" placeholder="mis. 13486">`, ff: `<label class="lbl">UID Free Fire</label><input class="in" id="a" inputmode="numeric" placeholder="mis. 123456789">`, rb: `<label class="lbl">Username Roblox</label><input class="in" id="a" placeholder="mis. builderman" autocapitalize="none">` };
+  el.innerHTML = `<div data-g></div><div id="f" style="margin-top:6px"></div><div class="actions"><button class="btn" id="go">${icon('search')} Cek Akun</button></div><div class="status" hidden></div><div id="res"></div>`;
+  const stt = $('.status', el), res = $('#res', el);
+  const form = () => { $('#f', el).innerHTML = F[g]; res.innerHTML = ''; status(stt, ''); };
+  $('[data-g]', el).append(seg([['ml', 'Mobile Legends'], ['ff', 'Free Fire'], ['rb', 'Roblox']], g, v => { g = v; form(); })); form();
+  const go = async () => {
+    const a = $('#a', el).value.trim(), b = $('#b', el)?.value.trim(); if (!a) return toast('Isi dulu');
+    const btn = $('#go', el); btn.disabled = true; status(stt, loading('Mengambil data…')); res.innerHTML = '';
+    try { const d = await hub({ ml: 'jay_ml', ff: 'jay_ff', rb: 'jay_roblox' }[g], g === 'ml' ? { id: a, server: b } : g === 'ff' ? { uid: a } : { u: a }); status(stt, ''); showResult(res, d); }
+    catch (e) { status(stt, esc(e.message), 'err'); } finally { btn.disabled = false; }
+  };
+  $('#go', el).onclick = go;
+}
+
+/* ================= TikTok Downloader ================= */
+function mountTtdl(el) {
+  el.innerHTML = `<label class="lbl">Link video TikTok</label><input class="in" id="u" type="url" placeholder="https://vt.tiktok.com/…">
+  <div class="actions"><button class="btn" id="go">${icon('download')} Ambil Video</button></div><div class="status" hidden></div><div id="res"></div>
+  <p class="status" style="margin-top:14px">Unduh hanya konten milikmu atau yang diizinkan pembuatnya.</p>`;
+  const stt = $('.status', el), res = $('#res', el);
+  const go = async () => {
+    const u = $('#u', el).value.trim(); if (!u) return; const btn = $('#go', el); btn.disabled = true; status(stt, loading('Memproses…')); res.innerHTML = '';
+    try { const d = await hub('jay_ttdl', { url: u }); status(stt, 'Selesai. Tombol unduh ada di atas.', 'ok'); showResult(res, d); }
+    catch (e) { status(stt, esc(e.message), 'err'); } finally { btn.disabled = false; }
+  };
+  $('#go', el).onclick = go; $('#u', el).onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+/* ================= Perjelas Foto (HD) ================= */
+function mountHd(el) {
+  el.innerHTML = `<div data-d></div><div class="status" hidden></div><div id="res"></div><p class="status" style="margin-top:14px">Foto diunggah ke Cloudinary milikmu, lalu diperjelas oleh server AI. Hasil bisa memakan waktu hingga ±40 detik.</p>`;
+  const stt = $('.status', el), res = $('#res', el);
+  $('[data-d]', el).append(dropzone({ hint: 'JPG · PNG · WEBP — maks. 8MB', onFile: async f => {
+    status(stt, loading('Mengunggah foto…')); res.innerHTML = '';
+    try {
+      const url = await uploadImage(f); status(stt, loading('Memperjelas foto…'));
+      const d = await hub('jay_hd', { url }); const out = d.dataUrl || (typeof d === 'string' ? d : mediaLinks(d)[0]?.[1] || (Object.values(d || {}).find(v => typeof v === 'string' && /^https?:\/\//.test(v))));
+      if (!out) throw new Error('Server tidak mengembalikan gambar.');
+      status(stt, 'Selesai.', 'ok');
+      res.innerHTML = `<img class="preview checker" src="${esc(out.startsWith('data:') ? out : safeUrl(out))}" alt="hasil" style="margin-top:16px"><div class="actions"><button class="btn purple" id="dl">${icon('download')} Unduh</button><a class="btn white" href="${esc(url)}" target="_blank" rel="noopener">Asli ↗</a></div>`;
+      $('#dl', res).onclick = () => saveUrl(out, 'hd-' + Date.now() + '.jpg');
+    } catch (e) { status(stt, esc(e.message), 'err'); }
+  } }));
+}
+
 export const moreTools = [
   { id: 'pinterest', name: 'Pinterest Downloader', desc: 'Cari pin, unduh gambar & video Pinterest', cat: 'download', icon: 'image', hot: true, mount: mountPin, tag: 'Downloader', api: true },
   { id: 'idx', name: 'Saham IDX & IHSG', desc: 'Harga, grafik, top naik/turun saham Indonesia', cat: 'info', icon: 'chart', hot: true, mount: mountIdx, tag: 'Finance', api: true },
@@ -300,5 +428,10 @@ export const moreTools = [
   { id: 'novel', name: 'Katalog Novel', desc: 'Sakura Novel & Fizzo: info, sinopsis, bab', cat: 'baca', icon: 'book', mount: mountNovel, tag: 'Novel', api: true },
   { id: 'drama', name: 'Drama Pendek', desc: 'Katalog Dracinema & putar FreeReels', cat: 'baca', icon: 'film', mount: mountDrama, tag: 'Drama', api: true },
   { id: 'creen', name: 'Inspirasi Prompt AI', desc: 'Galeri gambar/video AI lengkap dengan prompt', cat: 'utilitas', icon: 'wand', mount: mountCreen, tag: 'AI Prompt', api: true },
+  { id: 'anime', name: 'Katalog Anime', desc: 'Episode terbaru, cari anime, daftar episode', cat: 'baca', icon: 'film', hot: true, mount: mountAnime, tag: 'Anime', api: true },
+  { id: 'tempmail', name: 'Email Sementara', desc: 'Email sekali pakai + kotak masuk otomatis', cat: 'utilitas', icon: 'send', mount: mountTempMail, tag: 'Temp Mail', api: true },
+  { id: 'gamestalk', name: 'Cek Akun Game', desc: 'Cek nickname Mobile Legends, Free Fire, Roblox', cat: 'info', icon: 'gamepad', mount: mountGame, tag: 'Game Info', api: true },
+  { id: 'ttdl', name: 'TikTok Downloader', desc: 'Unduh video TikTok tanpa watermark', cat: 'download', icon: 'tiktok', hot: true, mount: mountTtdl, tag: 'Downloader', api: true },
+  { id: 'hdfoto', name: 'Perjelas Foto HD', desc: 'Tingkatkan ketajaman & resolusi foto dengan AI', cat: 'gambar', icon: 'wand', mount: mountHd, tag: 'AI Image', api: true },
   { id: 'audiocek', name: 'Cek Volume Audio', desc: 'Ukur volume rata-rata & puncak (dB) suara', cat: 'utilitas', icon: 'mic', mount: mountAudioCek, tag: 'Audio Tool' },
 ];

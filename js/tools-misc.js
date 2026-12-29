@@ -1,5 +1,5 @@
 // Tools utilitas, gambar, info, dan downloader (sebagian lewat /api Vercel).
-import { $, $$, esc, toast, copyText, download, canvasBlob, fileToImg, dropzone, status, fmtBytes, api } from './ui.js';
+import { $, $$, esc, store, toast, copyText, download, canvasBlob, fileToImg, dropzone, status, fmtBytes, api } from './ui.js';
 import { icon } from './icons.js';
 import { cloudButton } from './cloud.js';
 
@@ -282,21 +282,41 @@ function mountTikTok(el) {
   $('#go', el).onclick = run; $('#q', el).onkeydown = e => { if (e.key === 'Enter') run(); };
 }
 
-/* ================= QuillBot AI Chat (API) ================= */
+/* ================= AI Chat (QuillBot) ================= */
+const mdLite = t => {
+  const blocks = []; let h = esc(t).replace(/```(?:[\w+-]*)\n?([\s\S]*?)```/g, (_, c) => { blocks.push(c.replace(/\n$/, '')); return `\u0000${blocks.length - 1}\u0000`; });
+  h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ').replace(/\n/g, '<br>');
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre class="code" style="margin:8px 0;white-space:pre-wrap">${blocks[i]}</pre>`);
+};
+const QB_MODES = [['chat', 'Bebas', ''], ['ringkas', 'Ringkas', 'Ringkas teks berikut dalam bahasa Indonesia:\n\n'], ['terjemah', 'Terjemah', 'Terjemahkan teks berikut ke bahasa Indonesia (jika sudah bahasa Indonesia, terjemahkan ke bahasa Inggris). Berikan hasil terjemahannya saja:\n\n'], ['grammar', 'Perbaiki', 'Perbaiki tata bahasa dan ejaan teks berikut tanpa mengubah maksudnya:\n\n'], ['parafrase', 'Parafrase', 'Parafrasekan teks berikut agar lebih natural dan enak dibaca:\n\n'], ['kode', 'Kode', 'Bantu pertanyaan pemrograman berikut dan sertakan contoh kode:\n\n']];
 function mountQuill(el) {
-  let cid = null, count = 0; const MAX = 5;
-  el.innerHTML = `<div class="res-list" id="log" style="margin-top:0"></div>
-  <label class="lbl">Pesan</label><textarea class="ta" id="m" maxlength="2000" placeholder="Tanya apa saja…"></textarea>
+  let cid = store.get('qbc', null), count = store.get('qbn', 0), mode = 'chat', hist = store.get('qbh', []); const MAX = 5;
+  el.innerHTML = `<span class="lbl">Mode</span><div class="chips" id="modes" style="flex-wrap:wrap;gap:8px">${QB_MODES.map(([v, l]) => `<button type="button" class="chipb ${v === mode ? 'on' : ''}" data-m="${v}">${l}</button>`).join('')}</div>
+  <div class="res-list" id="log" style="margin-top:16px"></div>
+  <label class="lbl">Pesan</label><textarea class="ta" id="m" maxlength="3000" placeholder="Tanya apa saja… (Enter = baris baru, tombol Kirim untuk mengirim)"></textarea>
   <div class="actions"><button class="btn" id="go">${icon('send')} Kirim</button><button class="btn white" id="nw">${icon('refresh')} Obrolan Baru</button></div><div class="status" hidden></div>
-  <p class="status" style="margin-top:14px">Sesi anonim QuillBot dibatasi ±${MAX} pesan, lalu otomatis membuka obrolan baru.</p>`;
-  const stt = $('.status', el), log = $('#log', el);
-  const add = (who, t) => { const d = document.createElement('div'); d.className = 'res'; d.style.alignItems = 'flex-start'; d.style.background = who === 'me' ? 'var(--lime)' : 'var(--surface)'; d.style.color = who === 'me' ? '#111' : ''; d.innerHTML = `<div style="white-space:pre-wrap"><small>${who === 'me' ? 'Kamu' : 'AI'}</small>${esc(t)}</div>`; log.append(d); d.scrollIntoView({ block: 'nearest' }); };
-  $('#nw', el).onclick = () => { cid = null; count = 0; log.innerHTML = ''; status(stt, ''); };
+  <p class="status" style="margin-top:14px">Sesi anonim QuillBot dibatasi ±${MAX} pesan per obrolan; setelah itu otomatis membuka obrolan baru (konteks sebelumnya tidak terbawa).</p>`;
+  const stt = $('.status', el), log = $('#log', el), ta = $('#m', el);
+  const save = () => { store.set('qbc', cid); store.set('qbn', count); store.set('qbh', hist.slice(-30)); };
+  const add = (who, t, push = true) => {
+    const d = document.createElement('div'); d.className = 'res'; d.style.cssText = `align-items:flex-start;flex-direction:column;gap:6px;background:${who === 'me' ? 'var(--lime)' : 'var(--surface)'};color:${who === 'me' ? '#111' : 'var(--text)'}`;
+    d.innerHTML = `<small style="display:flex;justify-content:space-between;width:100%;margin:0"><span>${who === 'me' ? 'Kamu' : 'AI'}</span>${who === 'ai' ? `<button type="button" class="cpy" style="border:0;background:none;font:inherit;cursor:pointer;text-decoration:underline">salin</button>` : ''}</small><div style="width:100%;font-size:14px;line-height:1.5;overflow-wrap:anywhere">${who === 'ai' ? mdLite(t) : esc(t).replace(/\n/g, '<br>')}</div>`;
+    $('.cpy', d)?.addEventListener('click', () => copyText(t)); log.append(d); d.scrollIntoView({ block: 'nearest' });
+    if (push) { hist.push({ who, t }); save(); }
+  };
+  hist.forEach(m => add(m.who, m.t, false));
+  $('#modes', el).onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; $$('#modes .chipb', el).forEach(x => x.classList.toggle('on', x === b)); ta.focus(); };
+  $('#nw', el).onclick = () => { cid = null; count = 0; hist = []; log.innerHTML = ''; save(); status(stt, ''); };
   $('#go', el).onclick = async () => {
-    const m = $('#m', el).value.trim(); if (!m) return; if (count >= MAX) { cid = null; count = 0; }
-    const btn = $('#go', el); btn.disabled = true; add('me', m); $('#m', el).value = ''; status(stt, '<span class="spin"></span> AI sedang menulis…');
-    try { const j = await api('quillbot', { method: 'POST', body: { prompt: m, conversationId: cid } }); cid = j.conversationId; count++; add('ai', j.reply); status(stt, ''); }
-    catch (e) { status(stt, esc(e.message), 'err'); } finally { btn.disabled = false; }
+    const m = ta.value.trim(); if (!m) return;
+    if (count >= MAX) { cid = null; count = 0; add('ai', '— Obrolan baru dimulai (batas sesi anonim tercapai) —', false); }
+    const btn = $('#go', el); btn.disabled = true; add('me', m); ta.value = ''; status(stt, '<span class="spin"></span> AI sedang menulis…');
+    const pre = QB_MODES.find(x => x[0] === mode)[2];
+    try {
+      const j = await api('quillbot', { method: 'POST', body: { prompt: pre + m, conversationId: cid } });
+      if (j.renewed) count = 0; cid = j.conversationId; count++; add('ai', j.reply); status(stt, '');
+    } catch (e) { status(stt, esc(e.message) + ' <button type="button" class="chipb" id="rt">Coba lagi</button>', 'err'); $('#rt', el)?.addEventListener('click', () => { ta.value = m; $('#go', el).click(); }); }
+    finally { btn.disabled = false; save(); }
   };
 }
 
